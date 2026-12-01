@@ -1,0 +1,76 @@
+# Training configuration for the single-channel (P1000) pipette-tip detector,
+#   yolo cfg=train/yolo_tip_1ch.yaml
+
+task: detect
+mode: train
+model: yolov8n.pt
+data: datasets/yolo_tip_1ch/data.yaml
+name: train_v1
+
+epochs: 100
+patience: 20
+batch: 2
+imgsz: 320
+device: 0
+workers: 2
+seed: 0
+deterministic: true
+exist_ok: true
+pretrained: true
+optimizer: auto
+lr0: 0.01
+lrf: 0.01
+momentum: 0.937
+weight_decay: 0.0005
+warmup_epochs: 3.0
+warmup_momentum: 0.8
+warmup_bias_lr: 0.0
+amp: false
+cos_lr: false
+rect: false
+single_cls: false
+fraction: 1.0
+freeze: null
+multi_scale: 0.0
+dropout: 0.0
+nbs: 64
+
+box: 7.5
+cls: 0.5
+dfl: 1.5
+pose: 12.0
+kobj: 1.0
+rle: 1.0
+angle: 1.0
+overlap_mask: true
+mask_ratio: 4
+
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.4
+degrees: 0.0
+translate: 0.1
+scale: 0.5
+shear: 0.0
+perspective: 0.0
+flipud: 0.0
+fliplr: 0.5
+bgr: 0.0
+mosaic: 1.0
+close_mosaic: 10
+mixup: 0.0
+cutmix: 0.0
+copy_paste: 0.0
+copy_paste_mode: flip
+auto_augment: randaugment
+erasing: 0.4
+augment: false
+
+val: true
+split: val
+plots: true
+save: true
+save_period: -1
+verbose: true
+cache: false
+profile: false

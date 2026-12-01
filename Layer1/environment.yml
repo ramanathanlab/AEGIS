@@ -1,0 +1,12 @@
+# Conda environment for Layer 1. MIT, see LICENSE at the repository root.
+#   cd Layer1
+#   conda env create -f environment.yml
+#   conda activate aegis-layer1
+name: aegis-layer1
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - -r requirements.txt

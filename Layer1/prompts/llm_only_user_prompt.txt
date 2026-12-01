@@ -1,0 +1,44 @@
+Analyze the following OT-2 protocol for errors or bad practices that could compromise the assay.
+
+# OPENTRONS API REFERENCE
+
+{api_reference}
+
+# PROTOCOL CODE
+
+```python
+{protocol_code}
+```
+
+# INSTRUCTIONS
+
+1. First, determine what type of assay this protocol performs.
+
+2. Then, based on YOUR knowledge of molecular biology best practices, identify any errors or issues that could compromise the assay results. Think about tip reuse, cross-contamination, missing steps, wrong order, control integrity, etc.
+
+3. Return your analysis as JSON in this exact format:
+
+```json
+{
+  "assay_type": "<one of: serial_dilution, pcr_prep, bradford_bca, drug_treatment, general_transfer>",
+  "assay_confidence": "<high, medium, low>",
+  "assay_reasoning": "<1-2 sentences explaining why you classified it this way>",
+  "rules_checked": [
+    {
+      "rule_id": "<a short identifier you assign, e.g., TIP-1>",
+      "status": "<PASSED | VIOLATED | NOT_APPLICABLE>",
+      "evidence": "<specific code reference or reasoning>",
+      "affected_wells": "<which wells are affected, or 'none'>",
+      "severity": "<critical | high | medium | low | info>"
+    }
+  ],
+  "summary": {
+    "total_violations": <int>,
+    "critical_violations": <int>,
+    "verdict": "<PASS | FAIL>",
+    "explanation": "<1-2 sentence summary>"
+  }
+}
+```
+
+Return ONLY the JSON. No other text.

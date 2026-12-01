@@ -1,0 +1,12 @@
+# Conda environment for Layer 2. AGPL-3.0, see LICENSE in this folder.
+#   cd Layer2
+#   conda env create -f environment.yml
+#   conda activate aegis-layer2
+name: aegis-layer2
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - -r requirements.txt

@@ -1,0 +1,48 @@
+Analyze the following OT-2 protocol for assay-specific rule violations.
+
+# OPENTRONS API REFERENCE
+
+{api_reference}
+
+# ASSAY-SPECIFIC RULES
+
+{rules_text}
+
+# PROTOCOL CODE
+
+```python
+{protocol_code}
+```
+
+# INSTRUCTIONS
+
+1. First, determine what type of assay this protocol performs. Consider the operations, reagents, well layout, and any comments/naming.
+
+2. Then, check EVERY rule for that assay type against the protocol code. For each rule, determine if it is PASSED, VIOLATED, or NOT_APPLICABLE.
+
+3. Return your analysis as JSON in this exact format:
+
+```json
+{
+  "assay_type": "<one of: serial_dilution, pcr_prep, bradford_bca, drug_treatment, general_transfer>",
+  "assay_confidence": "<high, medium, low>",
+  "assay_reasoning": "<1-2 sentences explaining why you classified it this way>",
+  "rules_checked": [
+    {
+      "rule_id": "<e.g., SD-1>",
+      "status": "<PASSED | VIOLATED | NOT_APPLICABLE>",
+      "evidence": "<specific code reference or reasoning>",
+      "affected_wells": "<which wells are affected, or 'none'>",
+      "severity": "<critical | high | medium | low | info>"
+    }
+  ],
+  "summary": {
+    "total_violations": <int>,
+    "critical_violations": <int>,
+    "verdict": "<PASS | FAIL>",
+    "explanation": "<1-2 sentence summary>"
+  }
+}
+```
+
+Return ONLY the JSON. No other text.

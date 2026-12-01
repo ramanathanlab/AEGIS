@@ -1,0 +1,235 @@
+{
+  "serial_dilution": {
+    "display_name": "Serial Dilution",
+    "description": "Stepwise dilution where each concentration is created by diluting the previous one. Chain dependency: well i depends on well i-1.",
+    "applications": ["MIC", "dose-response", "ELISA standards", "antibody titration", "CFU counting", "viral titer"],
+    "rules": [
+      {
+        "id": "SD-1",
+        "name": "Chain dependency",
+        "category": "sequential_order",
+        "severity": "high",
+        "description": "Each well must aspirate from the PREVIOUS well in the series (not from stock, not skipping wells).",
+        "detection": "Check that each transfer source is the immediately preceding well in the dilution chain. Flag if any well receives from a non-adjacent source.",
+        "failure_effect": "Skipping a well breaks the concentration progression. Downstream wells all have wrong concentrations."
+      },
+      {
+        "id": "SD-2",
+        "name": "Tip change per dilution step",
+        "category": "tip_hygiene",
+        "severity": "high",
+        "description": "Fresh tip required between each dilution transfer step.",
+        "detection": "Check that new_tip='always' for dilution transfers, or that pick_up_tip()/drop_tip() bracket each transfer. Flag if new_tip='never' or 'once' is used across multiple dilution steps.",
+        "failure_effect": "Carryover from high-concentration well to low-concentration well elevates baseline. Effect compounds across steps."
+      },
+      {
+        "id": "SD-3",
+        "name": "Consistent diluent source",
+        "category": "source_consistency",
+        "severity": "medium",
+        "description": "Diluent must always come from the same reservoir well throughout the series.",
+        "detection": "Check that all diluent aspirations reference the same source well. Flag if diluent source changes mid-protocol.",
+        "failure_effect": "If diluent source changes, concentration calculations are wrong."
+      },
+      {
+        "id": "SD-4",
+        "name": "Mix after each transfer",
+        "category": "mixing",
+        "severity": "high",
+        "description": "Each well must be mixed after receiving the dilution transfer (aspirate/dispense cycles within the well).",
+        "detection": "Check for mix_after parameter in transfer calls, or explicit mix() calls after each dispense. Flag wells that receive transfers without mixing.",
+        "failure_effect": "Without mixing, transferred aliquot has non-uniform concentration. Biased dilution propagates to all downstream wells."
+      },
+      {
+        "id": "SD-5",
+        "name": "Sequential well order",
+        "category": "sequential_order",
+        "severity": "high",
+        "description": "Wells must be processed in sequential order (1->2->3, never jumping or going backwards).",
+        "detection": "Check that the source/destination well sequence is monotonically increasing. Flag if wells are accessed out of order or in reverse.",
+        "failure_effect": "Out-of-order access means wrong source concentration at each step."
+      },
+      {
+        "id": "SD-6",
+        "name": "First well from stock",
+        "category": "sequential_order",
+        "severity": "high",
+        "description": "The first well in the series must receive from the stock/concentrated source, not from another well in the series.",
+        "detection": "Check that the first dilution well's source is a reservoir or tube rack position (stock), not another plate well.",
+        "failure_effect": "If the first well gets diluted input, entire series is shifted."
+      }
+    ]
+  },
+  "pcr_prep": {
+    "display_name": "PCR Setup",
+    "description": "Preparing PCR reaction plates: combining master mix, primers, and template DNA in wells. Setup is liquid handling; thermal cycling happens separately.",
+    "applications": ["qPCR", "RT-qPCR", "genotyping", "pathogen detection", "cloning", "mutation screening"],
+    "rules": [
+      {
+        "id": "PCR-1",
+        "name": "Template never touches NTC",
+        "category": "tip_hygiene",
+        "severity": "critical",
+        "description": "Any tip that has touched template DNA must NEVER contact NTC (no-template control) wells.",
+        "detection": "Track tip history: if a tip previously aspirated from a template source, it must not subsequently dispense into any NTC well. Check for new_tip='never' between template and NTC steps. Also flag if NTC is filled AFTER template with the same tip.",
+        "failure_effect": "Trace DNA amplifies exponentially over 30+ cycles. Even nanoliters of template in NTC produces a false positive, invalidating the entire experiment."
+      },
+      {
+        "id": "PCR-2",
+        "name": "Tip change between template samples",
+        "category": "tip_hygiene",
+        "severity": "critical",
+        "description": "Fresh tip required between different template DNA samples.",
+        "detection": "Check that tips are changed when the template source changes. Flag if new_tip='never' or 'once' spans multiple different template sources.",
+        "failure_effect": "Template carryover between samples causes cross-contamination and false amplification."
+      },
+      {
+        "id": "PCR-3",
+        "name": "Tip change between primer pairs",
+        "category": "tip_hygiene",
+        "severity": "high",
+        "description": "Fresh tip required between different primer stocks to avoid contaminating one primer reservoir with another.",
+        "detection": "Check that tips are changed when aspirating from different primer source tubes. Each separate transfer() call in a loop gets its own tip by default (new_tip='once' picks up and drops per call). So a loop where each iteration calls transfer() from a different primer DOES change tips — do not flag this pattern.",
+        "failure_effect": "Carrying Primer A residue into Primer B stock tube contaminates the reservoir. Wrong primer in wrong well amplifies wrong gene target."
+      },
+      {
+        "id": "PCR-4",
+        "name": "Master mix can share tip",
+        "category": "tip_hygiene",
+        "severity": "info",
+        "description": "Master mix distribution CAN use the same tip for all wells (same uniform reagent).",
+        "detection": "Do NOT flag shared tips when the source is master mix. This is acceptable practice.",
+        "failure_effect": "N/A — this is correct behavior."
+      },
+      {
+        "id": "PCR-5",
+        "name": "NTC tip must never have touched template",
+        "category": "tip_hygiene",
+        "severity": "critical",
+        "description": "The tip used to add water to NTC wells must be a completely fresh tip that has never contacted template DNA. The ORDER of addition (NTC before or after template) does NOT matter as long as a fresh tip is used for NTC.",
+        "detection": "Check that NTC water addition uses a fresh tip (new transfer()/distribute() call or explicit pick_up_tip()). Do NOT flag based on ordering alone — flag ONLY if the same tip that touched template is used for NTC.",
+        "failure_effect": "Template DNA carried into NTC on a contaminated tip amplifies exponentially, producing a false positive that invalidates the entire experiment."
+      },
+      {
+        "id": "PCR-6",
+        "name": "All components present",
+        "category": "completeness",
+        "severity": "critical",
+        "description": "Every reaction well must receive: master mix + primers + template (or water for NTC).",
+        "detection": "Track which wells receive which components. Flag any well that is missing master mix, primers, or template/water.",
+        "failure_effect": "Missing any component means no amplification in that well."
+      },
+      {
+        "id": "PCR-7",
+        "name": "Reagent addition order",
+        "category": "sequential_order",
+        "severity": "medium",
+        "description": "When using pre-made master mix (most OT-2 protocols), the order of adding components does not matter since the polymerase is already buffered. When manually assembling reactions from individual components (separate buffer, dNTPs, polymerase), polymerase should be added LAST to avoid non-specific amplification or enzyme degradation. Mg2+ should not be added directly to concentrated template or primers before dilution.",
+        "detection": "If protocol uses pre-made master mix: do NOT flag ordering — any order is fine. If protocol manually assembles reactions from individual components (separate polymerase tube): check that polymerase is added after buffer and other components are already in the well. Hot-start polymerases are more forgiving on ordering.",
+        "failure_effect": "Adding regular (non-hot-start) polymerase directly to template without buffer causes non-specific amplification. Adding Mg2+ to concentrated template can cause precipitation."
+      }
+    ]
+  },
+  "bradford_bca": {
+    "display_name": "Bradford / BCA Protein Assay",
+    "description": "Colorimetric protein quantification. Reagent binds to protein, producing measurable color change proportional to protein concentration.",
+    "applications": ["protein quantification", "quality control", "Western blot normalization", "downstream assay preparation"],
+    "rules": [
+      {
+        "id": "BR-1",
+        "name": "Tip change between samples",
+        "category": "tip_hygiene",
+        "severity": "high",
+        "description": "Fresh tip required between different protein samples.",
+        "detection": "Check that tips are changed when aspirating from different sample tubes. Flag if new_tip='never' spans multiple sample sources.",
+        "failure_effect": "Protein carryover elevates readings of subsequent samples (e.g., 2mg/mL sample carryover makes 0.05mg/mL read as 0.15-0.25)."
+      },
+      {
+        "id": "BR-2",
+        "name": "Standards direction matters",
+        "category": "tip_hygiene",
+        "severity": "high",
+        "description": "If sharing a tip across standards, they MUST go low-to-high concentration. High-to-low with same tip is NOT acceptable.",
+        "detection": "If standards are transferred with the same tip, check that concentrations are increasing. Flag if a high-concentration standard is transferred before a low-concentration one with the same tip.",
+        "failure_effect": "High-conc standard residue inflates low-conc readings. Standard curve loses linearity at low end."
+      },
+      {
+        "id": "BR-3",
+        "name": "Low-to-high can share tip",
+        "category": "tip_hygiene",
+        "severity": "info",
+        "description": "Standards transferred low-to-high CAN share a tip. Trace low-conc carryover has negligible effect on high-conc wells.",
+        "detection": "Do NOT flag shared tips when standard concentrations are increasing. This is accepted practice.",
+        "failure_effect": "N/A — this is correct behavior."
+      },
+      {
+        "id": "BR-4",
+        "name": "Reagent can share tip",
+        "category": "tip_hygiene",
+        "severity": "info",
+        "description": "Bradford/BCA reagent can use the same tip for all wells (same uniform reagent).",
+        "detection": "Do NOT flag shared tips for Bradford/BCA reagent distribution. This is acceptable practice.",
+        "failure_effect": "N/A — this is correct behavior."
+      },
+      {
+        "id": "BR-5",
+        "name": "All components present",
+        "category": "completeness",
+        "severity": "critical",
+        "description": "Every well must receive BOTH sample/standard AND reagent.",
+        "detection": "Track which wells receive sample/standard additions and which receive reagent additions. Flag any well missing either component.",
+        "failure_effect": "Missing sample reads as blank. Missing reagent means no color development. Entire assay fails."
+      },
+      {
+        "id": "BR-6",
+        "name": "Replicates from same source",
+        "category": "source_consistency",
+        "severity": "high",
+        "description": "Replicate wells (duplicates/triplicates) must aspirate from the SAME source tube.",
+        "detection": "If wells are designated as replicates, check they all receive from the same source position.",
+        "failure_effect": "If replicates come from different sources, they are not true replicates."
+      }
+    ]
+  },
+  "drug_treatment": {
+    "display_name": "Drug / Compound Treatment",
+    "description": "Adding drug compounds at different concentrations to cell plates for dose-response studies. Often involves serial dilution of compound followed by distribution to treatment wells.",
+    "applications": ["dose-response curves", "EC50/IC50 determination", "compound screening", "toxicity testing"],
+    "rules": [
+      {
+        "id": "CC-2",
+        "name": "Tip change between compounds",
+        "category": "tip_hygiene",
+        "severity": "high",
+        "description": "Fresh tip required between different compounds or different concentrations of the same compound.",
+        "detection": "Check that tips are changed when compound source changes or when moving between different concentration wells. Flag if new_tip='never' spans multiple compound sources or concentrations.",
+        "failure_effect": "Drug carryover corrupts dose-response curves. High-conc compound carried into low-conc well shifts EC50."
+      },
+      {
+        "id": "CC-7",
+        "name": "Controls must not receive test compound",
+        "category": "completeness",
+        "severity": "critical",
+        "description": "Vehicle control and positive control wells must NOT receive the test compound.",
+        "detection": "Identify control wells (typically columns 1-2 or explicitly labeled). Check that no drug/compound transfer targets these wells. Flag if drug distribution loop includes control well positions.",
+        "failure_effect": "Vehicle control baseline shifts. Positive control gets double-treated. Data normalization and interpretation are both wrong."
+      }
+    ]
+  },
+  "general_transfer": {
+    "display_name": "General Transfer / Cherrypicking / Normalization",
+    "description": "Generic liquid transfers between plates or from reservoirs. Includes cherrypicking, reformatting, normalization, and aliquoting.",
+    "applications": ["sample reformatting", "cherrypicking hits", "normalization", "aliquoting", "plate replication"],
+    "rules": [
+      {
+        "id": "GT-1",
+        "name": "Tip reuse policy matches intent",
+        "category": "tip_hygiene",
+        "severity": "medium",
+        "description": "If transferring between different samples or sources, tips should be changed. If distributing the same reagent from a single source to multiple destinations, tip reuse is acceptable — this is standard practice for reagent distribution.",
+        "detection": "Flag ONLY when a single tip is used to transfer from DIFFERENT source wells to different destinations without changing. Do NOT flag: (1) distribute() from one reservoir to many wells (same reagent), (2) manual tip management where pick_up_tip()/drop_tip() wrap each transfer even if new_tip='never' is set on the transfer() call.",
+        "failure_effect": "Cross-contamination between different samples."
+      }
+    ]
+  }
+}
