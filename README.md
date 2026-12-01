@@ -72,6 +72,11 @@ python scripts/run_external_injection.py
 `--mode rules-only` needs no API key and is the quickest check that the corpus
 unpacked correctly. `--dry-run` builds every prompt and calls nothing.
 
+Ground truth comes from `labels.json`, on the adjusted basis by default: two
+protocols violate SD-2 without anyone having planted it, and the adjusted
+labels count them as buggy. `--basis released` takes the labels at face value
+instead. Each result file records which basis produced it.
+
 `run_external_injection.py` writes one JSON per call under
 `reports/external_injection/` and does no scoring, so the adjudication stays
 frozen ahead of the run. The arm named `hybrid_open` in the results is the one

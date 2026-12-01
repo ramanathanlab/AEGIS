@@ -73,7 +73,7 @@ class RulesOnlyChecker:
                 "explanation": f"Found {total_v} violations via pattern matching"
             },
             "_file": str(protocol_path),
-            "_is_buggy": "buggy" in str(protocol_path),
+            "_is_buggy": is_buggy(protocol_path),
         }
 
     def _classify_assay(self, code: str) -> str:
@@ -173,10 +173,7 @@ class RulesOnlyChecker:
 # ── Evaluation ───────────────────────────────────────────────────────────
 
 def score_results(results: list) -> dict:
-    """Score validation results against ground truth.
-
-    Ground truth: protocols in buggy/ should be FAIL, protocols in correct/ should be PASS.
-    """
+    """Score validation results against the ground truth in labels.json."""
     tp = fn = fp = tn = 0
     details = []
 
@@ -245,6 +242,40 @@ DEFAULT_PROTOCOLS = (Path(__file__).parent.parent / "protocols" /
 # Set by main() from --protocols-dir so every mode scores the same set.
 PROTOCOLS_DIR = DEFAULT_PROTOCOLS
 
+# Set by main() from --basis. "adjusted" relabels the two protocols that violate
+# SD-2 without anyone having planted it, and is what the paper reports.
+LABEL_BASIS = "adjusted"
+_LABELS = None
+
+
+def load_labels() -> dict:
+    """Ground truth from labels.json, or None when the corpus has none.
+
+    The planted rule ids are kept out of the protocol sources, so the labels
+    are a separate file rather than something read off the folder names. A
+    corpus without one still scores, from the folder names, which is what makes
+    a --protocols-dir subset usable; the basis is reported either way so the
+    two can never be mistaken for each other.
+    """
+    path = PROTOCOLS_DIR / "labels.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text())["protocols"]
+
+
+def is_buggy(protocol_path) -> bool:
+    """Whether a protocol is buggy on the basis in force."""
+    global _LABELS
+    if _LABELS is None:
+        _LABELS = load_labels() or {}
+    if not _LABELS:
+        return "buggy" in str(protocol_path)
+    name = Path(protocol_path).name
+    if name not in _LABELS:
+        raise SystemExit(f"{name} is not in {PROTOCOLS_DIR / 'labels.json'}; "
+                         f"the corpus and its labels disagree")
+    return _LABELS[name][f"label_{LABEL_BASIS}"] == "buggy"
+
 
 def get_protocol_files() -> list:
     """Get all benchmark protocol files.
@@ -289,7 +320,7 @@ def run_hybrid(model: str, output: str):
             results.append(result)
         except Exception as e:
             print(f"ERROR: {e}")
-            results.append({"_file": str(pf), "_is_buggy": "buggy" in str(pf), "_error": str(e)})
+            results.append({"_file": str(pf), "_is_buggy": is_buggy(pf), "_error": str(e)})
 
     scores = score_results(results)
     print_scores(scores, "HYBRID RESULTS")
@@ -297,6 +328,7 @@ def run_hybrid(model: str, output: str):
     if output:
         with open(output, "w") as f:
             json.dump({"mode": "hybrid", "model": model,
+                        "label_basis": LABEL_BASIS,
                         "scores": {k: v for k, v in scores.items() if k != "details"},
                         "details": scores["details"],
                         "raw_results": results}, f, indent=2)
@@ -405,7 +437,7 @@ def run_llm_only(model: str, output: str):
 
             result = _llm_only_call(validator, user_prompt, LLM_ONLY_SYSTEM)
             result["_file"] = str(pf)
-            result["_is_buggy"] = "buggy" in str(pf)
+            result["_is_buggy"] = is_buggy(pf)
 
             verdict = result.get("summary", {}).get("verdict", "?")
             violations = result.get("summary", {}).get("total_violations", 0)
@@ -413,7 +445,7 @@ def run_llm_only(model: str, output: str):
             results.append(result)
         except Exception as e:
             print(f"ERROR: {e}")
-            results.append({"_file": str(pf), "_is_buggy": "buggy" in str(pf), "_error": str(e)})
+            results.append({"_file": str(pf), "_is_buggy": is_buggy(pf), "_error": str(e)})
 
     scores = score_results(results)
     print_scores(scores, "LLM-ONLY RESULTS")
@@ -421,6 +453,7 @@ def run_llm_only(model: str, output: str):
     if output:
         with open(output, "w") as f:
             json.dump({"mode": "llm_only", "model": model,
+                        "label_basis": LABEL_BASIS,
                         "scores": {k: v for k, v in scores.items() if k != "details"},
                         "details": scores["details"],
                         "raw_results": results}, f, indent=2)
@@ -451,7 +484,7 @@ def run_rules_only(output: str):
             results.append(result)
         except Exception as e:
             print(f"ERROR: {e}")
-            results.append({"_file": str(pf), "_is_buggy": "buggy" in str(pf), "_error": str(e)})
+            results.append({"_file": str(pf), "_is_buggy": is_buggy(pf), "_error": str(e)})
 
     scores = score_results(results)
     print_scores(scores, "RULES-ONLY RESULTS")
@@ -459,6 +492,7 @@ def run_rules_only(output: str):
     if output:
         with open(output, "w") as f:
             json.dump({"mode": "rules_only",
+                        "label_basis": LABEL_BASIS,
                         "scores": {k: v for k, v in scores.items() if k != "details"},
                         "details": scores["details"],
                         "raw_results": results}, f, indent=2)
@@ -477,18 +511,29 @@ def main():
                         help="Output file (auto-named if --mode all)")
     parser.add_argument("--protocols-dir", default=str(DEFAULT_PROTOCOLS),
                         help="Benchmark directory holding correct/ and buggy/ "
-                             "(default: the leakage-free protocols/clean)")
+                             "(default: protocols/internal_injection)")
+    parser.add_argument("--basis", choices=["adjusted", "released"],
+                        default="adjusted",
+                        help="Which labels.json column is ground truth. "
+                             "adjusted relabels the two protocols that violate "
+                             "SD-2 unplanted and is what the paper reports; "
+                             "released takes the labels at face value.")
     args = parser.parse_args()
 
-    global PROTOCOLS_DIR
+    global PROTOCOLS_DIR, LABEL_BASIS
     PROTOCOLS_DIR = Path(args.protocols_dir)
+    LABEL_BASIS = args.basis
     n = len(get_protocol_files())
     if not n:
         parser.error(
             f"no protocols found under {PROTOCOLS_DIR}. The benchmark corpus is "
             "distributed separately; see README.md for where to get it "
             "and where to unpack it.")
-    print(f"Benchmark: {PROTOCOLS_DIR} ({n} protocols)")
+    if not load_labels():
+        LABEL_BASIS = "folder_names"
+    n_buggy = sum(1 for pf in get_protocol_files() if is_buggy(pf))
+    print(f"Benchmark: {PROTOCOLS_DIR} ({n} protocols, {n_buggy} buggy)")
+    print(f"Ground truth: {LABEL_BASIS}")
 
     all_scores = {}
 
